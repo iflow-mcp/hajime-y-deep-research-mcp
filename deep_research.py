@@ -5,8 +5,6 @@ from dotenv import load_dotenv
 import logging
 import datetime
 
-from create_agent import create_agent
-
 # 環境変数を読み込む
 load_dotenv()
 
@@ -26,14 +24,21 @@ mcp = FastMCP("deep_research")
 
 # 環境変数の確認
 if not os.environ.get("OPENAI_API_KEY"):
-    logger.error("警告: OPENAI_API_KEY環境変数が設定されていません。")
+    logger.warning("警告: OPENAI_API_KEY環境変数が設定されていません。")
 elif not os.environ.get("HF_TOKEN"):
-    logger.error("警告: HF_TOKEN環境変数が設定されていません。")
+    logger.warning("警告: HF_TOKEN環境変数が設定されていません。")
 elif not os.environ.get("SERPER_API_KEY"):
-    logger.error("警告: SERPER_API_KEY環境変数が設定されていません。")
+    logger.warning("警告: SERPER_API_KEY環境変数が設定されていません。")
 
-# ブラウザを操作するAgent
-agent = create_agent(model_id="o3-mini")
+# 延迟初始化agent
+_agent = None
+
+def get_agent():
+    global _agent
+    if _agent is None:
+        from create_agent import create_agent
+        _agent = create_agent(model_id="o3-mini")
+    return _agent
 
 @mcp.tool()
 async def deep_research(question: str) -> str:
@@ -45,16 +50,25 @@ async def deep_research(question: str) -> str:
     """
     # ログに検索履歴を記録
     logger.info(f"検索クエリ: {question}")
-    
+
+    # 環境変数の確認
+    if not os.environ.get("OPENAI_API_KEY"):
+        return "エラー: OPENAI_API_KEY環境変数が設定されていません。"
+    if not os.environ.get("HF_TOKEN"):
+        return "エラー: HF_TOKEN環境変数が設定されていません。"
+    if not os.environ.get("SERPER_API_KEY"):
+        return "エラー: SERPER_API_KEY環境変数が設定されていません。"
+
     try:
         # Open Deep Researchのエージェントによる調査の実行
+        agent = get_agent()
         answer = agent.run(question)
-        
+
         # ログに回答を記録
         logger.info(f"調査結果: {answer}")
-        
+
         return answer
-    
+
     except Exception as e:
         error_message = f"エラーが発生しました: {str(e)}"
         logger.error(error_message)
